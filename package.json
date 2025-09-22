@@ -1,0 +1,120 @@
+{
+  "name": "vscode-celebration-banners",
+  "displayName": "Soulslike Celebration Banners",
+  "description": "Full-screen Soulslike celebration banners with sound when commits, PRs, or tests succeed.",
+  "version": "0.0.1",
+  "publisher": "your-name",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other"
+  ],
+  "activationEvents": [
+    "*"
+  ],
+  "main": "./dist/extension.js",
+  "contributes": {
+    "commands": [
+      {
+        "command": "celebration.showBanner",
+        "title": "Celebration: Show Banner"
+      },
+      {
+        "command": "celebration.simulateCommit",
+        "title": "Celebration: Simulate Commit Banner"
+      },
+      {
+        "command": "celebration.simulateTestsPassed",
+        "title": "Celebration: Simulate Tests Passed Banner"
+      },
+      {
+        "command": "celebration.simulatePROpened",
+        "title": "Celebration: Simulate PR Opened Banner"
+      }
+    ],
+    "configuration": {
+      "type": "object",
+      "title": "Soulslike Celebration Banners",
+      "properties": {
+        "celebration.enabledEvents.commit": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show banner when a Git commit succeeds"
+        },
+        "celebration.enabledEvents.pullRequestOpened": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show banner when a Pull Request is opened (requires integration or manual command)"
+        },
+        "celebration.enabledEvents.testsPassed": {
+          "type": "boolean",
+          "default": true,
+          "description": "Show banner when tests pass"
+        },
+        "celebration.messages.commit": {
+          "type": "string",
+          "default": "Code Committed",
+          "description": "Banner message for commit event"
+        },
+        "celebration.messages.pullRequestOpened": {
+          "type": "string",
+          "default": "Pull Request Opened",
+          "description": "Banner message for PR opened event"
+        },
+        "celebration.messages.testsPassed": {
+          "type": "string",
+          "default": "Tests Passed",
+          "description": "Banner message for tests passed event"
+        },
+        "celebration.durationMs": {
+          "type": "number",
+          "default": 3500,
+          "minimum": 1000,
+          "maximum": 10000,
+          "description": "Milliseconds to show the banner before auto-dismiss"
+        },
+        "celebration.theme": {
+          "type": "string",
+          "enum": ["elden", "dark-souls"],
+          "default": "elden",
+          "description": "Visual theme for the banner"
+        },
+        "celebration.sound": {
+          "type": "string",
+          "enum": ["fanfare", "bells", "custom", "none"],
+          "default": "fanfare",
+          "description": "Sound to play with the banner"
+        },
+        "celebration.customSounds.commit": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute path or workspace-relative path to a custom audio file for commit"
+        },
+        "celebration.customSounds.pullRequestOpened": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute path or workspace-relative path to a custom audio file for PR opened"
+        },
+        "celebration.customSounds.testsPassed": {
+          "type": "string",
+          "default": "",
+          "description": "Absolute path or workspace-relative path to a custom audio file for tests passed"
+        }
+      }
+    }
+  },
+  "scripts": {
+    "vscode:prepublish": "npm run build",
+    "build": "tsc -p ./",
+    "watch": "tsc -watch -p ./",
+    "package": "vsce package"
+  },
+  "devDependencies": {
+    "@types/node": "^20.11.30",
+    "@types/vscode": "^1.90.0",
+    "typescript": "^5.6.2",
+    "vsce": "^2.15.0"
+  }
+}
+
