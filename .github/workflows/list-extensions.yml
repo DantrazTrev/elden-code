@@ -1,0 +1,41 @@
+name: List File Extensions
+
+on:
+  push:
+    branches: [ main, master ]
+  pull_request:
+    branches: [ main, master ]
+
+jobs:
+  list-extensions:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      with:
+        fetch-depth: 0
+        
+    - name: List all files and their extensions
+      run: |
+        echo "=== All Files and Extensions ==="
+        find . -type f -not -path './.git/*' | while read file; do
+          extension="${file##*.}"
+          if [ "$extension" != "$file" ]; then
+            echo "$file (.$extension)"
+          else
+            echo "$file (no extension)"
+          fi
+        done
+        
+    - name: Get unique extensions
+      run: |
+        echo "=== Unique File Extensions ==="
+        find . -type f -not -path './.git/*' | while read file; do
+          extension="${file##*.}"
+          if [ "$extension" != "$file" ]; then
+            echo ".$extension"
+          else
+            echo "no extension"
+          fi
+        done | sort | uniq -c | sort -nr
