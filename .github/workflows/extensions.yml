@@ -1,0 +1,222 @@
+name: List Extensions
+
+on:
+  push:
+    branches: [ main, develop ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+  schedule:
+    # Run daily at 2 AM UTC
+    - cron: '0 2 * * *'
+
+jobs:
+  list-extensions:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout code
+      uses: actions/checkout@v4
+      
+    - name: Set up Node.js
+      uses: actions/setup-node@v4
+      with:
+        node-version: '18'
+        cache: 'npm'
+        
+    - name: Set up Python
+      uses: actions/setup-python@v4
+      with:
+        python-version: '3.11'
+        
+    - name: Install system dependencies
+      run: |
+        sudo apt-get update
+        sudo apt-get install -y curl jq
+        
+    - name: Create extension detection script
+      run: |
+        cat > detect_extensions.sh << 'EOF'
+        #!/bin/bash
+        
+        echo "🔍 Detecting Extensions..."
+        echo "================================"
+        
+        # Function to check if a command exists
+        command_exists() {
+          command -v "$1" >/dev/null 2>&1
+        }
+        
+        # VS Code / Cursor Extensions
+        echo "📦 VS Code / Cursor Extensions:"
+        echo "--------------------------------"
+        
+        # Check for VS Code
+        if command_exists code; then
+          echo "VS Code found, listing extensions:"
+          code --list-extensions --show-versions 2>/dev/null || echo "No VS Code extensions found or VS Code not accessible"
+        else
+          echo "VS Code not found in PATH"
+        fi
+        
+        # Check for Cursor (if it has similar commands)
+        if command_exists cursor; then
+          echo "Cursor found, listing extensions:"
+          cursor --list-extensions --show-versions 2>/dev/null || echo "No Cursor extensions found or Cursor not accessible"
+        else
+          echo "Cursor not found in PATH"
+        fi
+        
+        # Check for VS Code extensions in common locations
+        VSCODE_EXT_DIRS=(
+          "$HOME/.vscode/extensions"
+          "$HOME/.cursor/extensions"
+          "/usr/share/code/resources/app/extensions"
+        )
+        
+        for dir in "${VSCODE_EXT_DIRS[@]}"; do
+          if [ -d "$dir" ]; then
+            echo "Extensions found in $dir:"
+            ls -la "$dir" 2>/dev/null | head -20 || echo "Could not list directory"
+          fi
+        done
+        
+        echo ""
+        
+        # Browser Extensions (Chrome/Chromium)
+        echo "🌐 Browser Extensions:"
+        echo "----------------------"
+        
+        CHROME_EXT_DIRS=(
+          "$HOME/.config/google-chrome/Default/Extensions"
+          "$HOME/.config/chromium/Default/Extensions"
+          "$HOME/Library/Application Support/Google/Chrome/Default/Extensions"
+          "$HOME/AppData/Local/Google/Chrome/User Data/Default/Extensions"
+        )
+        
+        for dir in "${CHROME_EXT_DIRS[@]}"; do
+          if [ -d "$dir" ]; then
+            echo "Chrome extensions found in $dir:"
+            ls -la "$dir" 2>/dev/null | head -10 || echo "Could not list directory"
+          fi
+        done
+        
+        echo ""
+        
+        # Firefox Extensions
+        echo "🦊 Firefox Extensions:"
+        echo "---------------------"
+        
+        FIREFOX_PROFILES=(
+          "$HOME/.mozilla/firefox"
+          "$HOME/Library/Application Support/Firefox/Profiles"
+          "$HOME/AppData/Roaming/Mozilla/Firefox/Profiles"
+        )
+        
+        for profile_dir in "${FIREFOX_PROFILES[@]}"; do
+          if [ -d "$profile_dir" ]; then
+            echo "Firefox profiles found in $profile_dir:"
+            find "$profile_dir" -name "extensions" -type d 2>/dev/null | head -5 | while read ext_dir; do
+              echo "Extensions in $ext_dir:"
+              ls -la "$ext_dir" 2>/dev/null | head -5 || echo "Could not list directory"
+            done
+          fi
+        done
+        
+        echo ""
+        
+        # Python packages (as extensions)
+        echo "🐍 Python Packages:"
+        echo "-------------------"
+        if command_exists pip; then
+          echo "Installed Python packages:"
+          pip list --format=json 2>/dev/null | jq -r '.[] | "\(.name) \(.version)"' | head -20 || pip list | head -20
+        else
+          echo "pip not found"
+        fi
+        
+        echo ""
+        
+        # Node.js packages
+        echo "📦 Node.js Packages:"
+        echo "-------------------"
+        if command_exists npm; then
+          echo "Global npm packages:"
+          npm list -g --depth=0 2>/dev/null | head -20 || echo "No global packages or npm not accessible"
+        else
+          echo "npm not found"
+        fi
+        
+        # Check for package.json in current directory
+        if [ -f "package.json" ]; then
+          echo "Local package.json found:"
+          cat package.json | jq '.dependencies, .devDependencies' 2>/dev/null || echo "Could not parse package.json"
+        fi
+        
+        echo ""
+        
+        # Git Extensions/Hooks
+        echo "🔧 Git Extensions:"
+        echo "-----------------"
+        if [ -d ".git/hooks" ]; then
+          echo "Git hooks found:"
+          ls -la .git/hooks/ 2>/dev/null || echo "Could not list git hooks"
+        else
+          echo "No git hooks found"
+        fi
+        
+        # Check for git extensions
+        if command_exists git; then
+          echo "Git extensions/aliases:"
+          git config --list | grep -E "(alias|extension)" | head -10 || echo "No git aliases or extensions found"
+        fi
+        
+        echo ""
+        echo "✅ Extension detection complete!"
+        
+        EOF
+        
+        chmod +x detect_extensions.sh
+        
+    - name: Run extension detection
+      run: |
+        ./detect_extensions.sh
+        
+    - name: Save extensions to file
+      run: |
+        ./detect_extensions.sh > extensions_output.txt
+        
+    - name: Upload extensions output
+      uses: actions/upload-artifact@v4
+      with:
+        name: extensions-list
+        path: extensions_output.txt
+        retention-days: 30
+        
+    - name: Comment on PR (if applicable)
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const content = fs.readFileSync('extensions_output.txt', 'utf8');
+          
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: `## 🔍 Extensions Detected\n\n\`\`\`\n${content}\n\`\`\``
+          });
+          
+    - name: Create summary
+      run: |
+        echo "## 📋 Extensions Summary" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "The workflow has successfully detected and listed various types of extensions:" >> $GITHUB_STEP_SUMMARY
+        echo "- VS Code/Cursor extensions" >> $GITHUB_STEP_SUMMARY
+        echo "- Browser extensions (Chrome, Firefox)" >> $GITHUB_STEP_SUMMARY
+        echo "- Python packages" >> $GITHUB_STEP_SUMMARY
+        echo "- Node.js packages" >> $GITHUB_STEP_SUMMARY
+        echo "- Git extensions and hooks" >> $GITHUB_STEP_SUMMARY
+        echo "" >> $GITHUB_STEP_SUMMARY
+        echo "📁 **Artifacts:** The complete extensions list has been saved as an artifact for download." >> $GITHUB_STEP_SUMMARY
