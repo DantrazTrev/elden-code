@@ -1,0 +1,133 @@
+name: File Extensions Report
+
+on:
+  push:
+    branches: [ main, master, develop ]
+  pull_request:
+    branches: [ main, master, develop ]
+  workflow_dispatch:  # Allow manual triggering
+
+jobs:
+  analyze-extensions:
+    runs-on: ubuntu-latest
+    
+    steps:
+    - name: Checkout repository
+      uses: actions/checkout@v4
+      
+    - name: Find and count file extensions
+      run: |
+        echo "📊 File Extensions Report"
+        echo "========================"
+        echo ""
+        echo "Extensions found in repository:"
+        echo "-------------------------------"
+        
+        # Find all files, extract extensions, count and sort
+        find . -type f -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | \
+          grep -E '\.[a-zA-Z0-9]+$' | \
+          sed 's/.*\.//' | \
+          sort | uniq -c | sort -rn | \
+          while read count ext; do
+            printf "  %-10s : %3d files\n" ".$ext" "$count"
+          done
+        
+        echo ""
+        echo "Total unique extensions: $(find . -type f -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | grep -E '\.[a-zA-Z0-9]+$' | sed 's/.*\.//' | sort -u | wc -l)"
+        echo "Total files with extensions: $(find . -type f -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | grep -E '\.[a-zA-Z0-9]+$' | wc -l)"
+        
+    - name: List all files by extension
+      run: |
+        echo ""
+        echo "📁 Files grouped by extension:"
+        echo "=============================="
+        
+        # For each unique extension, list the files
+        for ext in $(find . -type f -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | grep -E '\.[a-zA-Z0-9]+$' | sed 's/.*\.//' | sort -u); do
+          echo ""
+          echo ".$ext files:"
+          echo "------------"
+          find . -type f -name "*.$ext" -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | sed 's|^\./||' | sort | while read file; do
+            echo "  - $file"
+          done
+        done
+        
+    - name: Generate extension statistics
+      run: |
+        echo ""
+        echo "📈 Extension Statistics:"
+        echo "======================="
+        
+        # Calculate percentages
+        total=$(find . -type f -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | grep -E '\.[a-zA-Z0-9]+$' | wc -l)
+        
+        if [ "$total" -gt 0 ]; then
+          echo ""
+          echo "Distribution by extension:"
+          find . -type f -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | \
+            grep -E '\.[a-zA-Z0-9]+$' | \
+            sed 's/.*\.//' | \
+            sort | uniq -c | sort -rn | \
+            while read count ext; do
+              percentage=$(echo "scale=1; $count * 100 / $total" | bc)
+              printf "  %-10s : %3d files (%5s%%)\n" ".$ext" "$count" "$percentage"
+            done
+        else
+          echo "No files with extensions found in the repository."
+        fi
+        
+    - name: Create extensions summary artifact
+      run: |
+        # Create a summary file
+        {
+          echo "File Extensions Report - $(date)"
+          echo "================================"
+          echo ""
+          echo "Repository: ${{ github.repository }}"
+          echo "Branch: ${{ github.ref_name }}"
+          echo "Commit: ${{ github.sha }}"
+          echo ""
+          echo "Extensions Summary:"
+          echo "------------------"
+          find . -type f -not -path '*/\.*' -not -path './node_modules/*' -not -path './vendor/*' | \
+            grep -E '\.[a-zA-Z0-9]+$' | \
+            sed 's/.*\.//' | \
+            sort | uniq -c | sort -rn | \
+            while read count ext; do
+              printf "%-10s : %3d files\n" ".$ext" "$count"
+            done
+        } > extensions-report.txt
+        
+    - name: Upload extensions report
+      uses: actions/upload-artifact@v4
+      with:
+        name: extensions-report
+        path: extensions-report.txt
+        retention-days: 30
+        
+    - name: Comment on PR (if applicable)
+      if: github.event_name == 'pull_request'
+      uses: actions/github-script@v7
+      with:
+        script: |
+          const fs = require('fs');
+          const report = fs.readFileSync('extensions-report.txt', 'utf8');
+          
+          // Create a collapsible comment
+          const comment = `## 📊 File Extensions Report
+          
+          <details>
+          <summary>Click to expand extensions report</summary>
+          
+          \`\`\`
+          ${report}
+          \`\`\`
+          
+          </details>`;
+          
+          github.rest.issues.createComment({
+            issue_number: context.issue.number,
+            owner: context.repo.owner,
+            repo: context.repo.repo,
+            body: comment
+          });
